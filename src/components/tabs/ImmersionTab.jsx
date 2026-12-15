@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import './ImmersionTab.css'
 
 // Greek-only immersion feed (Loquelo-style). No English is rendered anywhere in
@@ -15,7 +15,10 @@ function partParagraphs(story, part) {
   const out = []
   let current = 'A'
   for (const p of story.paragraphs) {
-    if (p.label) current = p.label.includes('Βʹ') ? 'B' : 'A'
+    if (p.label) {
+      if (p.label.includes('Βʹ') || /\(Part B/.test(p.label)) current = 'B'
+      else if (p.label.includes('Αʹ') || /\(Part A/.test(p.label)) current = 'A'
+    }
     if (current === part) out.push(p)
   }
   return out
@@ -78,16 +81,20 @@ function Sentence({ tokens, highlight, onTap, activeVid }) {
       {tokens.map((t, i) => {
         const cls = [
           'imm-word',
-          t.vid && vocabHasImage.current?.[t.vid] ? 'imm-word--tap' : '',
+          onTap && t.vid && vocabHasImage.current?.[t.vid] ? 'imm-word--tap' : '',
           highlight && t.vid === highlight ? 'imm-word--hl' : '',
           activeVid && t.vid === activeVid ? 'imm-word--active' : '',
         ].join(' ')
-        return onTap && t.vid ? (
-          <button key={i} className={cls} onClick={() => onTap(t.vid)}>{t.text}</button>
-        ) : (
-          <span key={i} className={cls}>{t.text}</span>
+        return (
+          <Fragment key={i}>
+            {onTap && t.vid ? (
+              <button className={cls} onClick={() => onTap(t.vid)}>{t.text}</button>
+            ) : (
+              <span className={cls}>{t.text}</span>
+            )}{' '}
+          </Fragment>
         )
-      })}{' '}
+      })}
     </p>
   )
 }

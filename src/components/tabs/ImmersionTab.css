@@ -27,7 +27,7 @@
 .imm-lemma { font-size: 2.1rem; color: var(--deep-blue); line-height: 1.2; }
 .imm-lemma--prompt { font-size: 2.6rem; margin-bottom: 6px; }
 
-.imm-sentence { font-size: 1.5rem; line-height: 1.9; color: var(--ink); }
+.imm-sentence { max-width: 100%; overflow-wrap: anywhere; font-size: 1.5rem; line-height: 1.9; color: var(--ink); }
 .imm-word { display: inline; padding: 1px 4px; border-radius: 6px; background: none; font: inherit; color: inherit; }
 .imm-word--tap { border-bottom: 2px dotted var(--gold); cursor: pointer; }
 .imm-word--tap:hover { background: var(--blue-light); }
