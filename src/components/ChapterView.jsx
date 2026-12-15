@@ -6,10 +6,12 @@ import ExercisesTab from './tabs/ExercisesTab.jsx'
 import GrammarTab from './tabs/GrammarTab.jsx'
 import VisualStoryTab from './tabs/VisualStoryTab.jsx'
 import VideoTab from './tabs/VideoTab.jsx'
+import ImmersionTab from './tabs/ImmersionTab.jsx'
 import VocabularyIndex from './VocabularyIndex.jsx'
 import { useUI } from '../context/LanguageContext.jsx'
 
 const TAB_CONFIG = [
+  { id: 'immersion',  label: 'Immersion', emoji: '🌊' },
   { id: 'story',      labelKey: 'tabStory',     emoji: '📖' },
   { id: 'vocabulary', labelKey: 'tabVocabulary', emoji: '📚' },
   { id: 'lexicon',    labelKey: 'tabLexicon',    emoji: '🔍' },
@@ -47,8 +49,9 @@ export default function ChapterView({ unitId, chapterId, activePart, onPartChang
       loadData(unitId, chapterId, 'exercises'),
       loadData(unitId, chapterId, 'grammar'),
       loadData(unitId, chapterId, 'visualstory'),
-    ]).then(([vocabulary, story, exercises, grammar, visualstory]) => {
-      setData({ vocabulary, story, exercises, grammar, visualstory })
+      loadData(unitId, chapterId, 'immersion'),
+    ]).then(([vocabulary, story, exercises, grammar, visualstory, immersion]) => {
+      setData({ vocabulary, story, exercises, grammar, visualstory, immersion })
       setLoading(false)
     })
   }, [unitId, chapterId, key])
@@ -64,7 +67,7 @@ export default function ChapterView({ unitId, chapterId, activePart, onPartChang
     <div className="chapter-view">
       <div className={`tab-bar-wrapper ${navHidden ? 'tab-bar-wrapper--hidden' : ''}`}>
         <nav className="tab-bar" role="tablist">
-          {TAB_CONFIG.map(tab => (
+          {TAB_CONFIG.filter(tab => tab.id !== 'immersion' || data.immersion).map(tab => (
             <button
               key={tab.id}
               role="tab"
@@ -73,7 +76,7 @@ export default function ChapterView({ unitId, chapterId, activePart, onPartChang
               onClick={() => setActiveTab(tab.id)}
             >
               <span className="tab-emoji">{tab.emoji}</span>
-              <span className="tab-label">{ui(tab.labelKey)}</span>
+              <span className="tab-label">{tab.label || ui(tab.labelKey)}</span>
             </button>
           ))}
         </nav>
@@ -103,6 +106,11 @@ export default function ChapterView({ unitId, chapterId, activePart, onPartChang
         ) : (
           <>
             {/* All tabs stay mounted — hidden with CSS so position is remembered when switching */}
+            {data.immersion && (
+              <div hidden={activeTab !== 'immersion'}>
+                <ImmersionTab key={key} story={data.story} vocabulary={data.vocabulary} immersion={data.immersion} activePart={activePart} />
+              </div>
+            )}
             <div hidden={activeTab !== 'story'}>
               <StoryTab key={key} story={data.story} vocabulary={data.vocabulary} allVocabulary={allVocabulary} activePart={activePart} showSideNotes={unitId < 4} />
             </div>
