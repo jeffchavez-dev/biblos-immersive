@@ -236,6 +236,13 @@ function Feed({ built, vocabById, onRestart }) {
     if (dir === 'hard' && !(card.type === 'pick' && picked !== card.vid)) requeue()
     advance()
   }
+  // Back: return to the previous card. Answered checks are not re-opened.
+  const back = () => {
+    if (!card || locked || idx === 0 || queue[idx - 1].type === 'pick') return
+    setPeek(null)
+    setPicked(null)
+    setIdx(i => i - 1)
+  }
   const [drag, setDrag] = useState(null)
   const gesture = useRef(null) // { x, y, moving, dx, dy }
   const justDragged = useRef(false)
@@ -254,7 +261,7 @@ function Feed({ built, vocabById, onRestart }) {
       e.currentTarget.setPointerCapture?.(e.pointerId)
     }
     g.dx = dx
-    g.dy = Math.min(0, dy)
+    g.dy = dy
     setDrag({ dx: g.dx, dy: g.dy })
   }
   const onUp = () => {
@@ -267,6 +274,7 @@ function Feed({ built, vocabById, onRestart }) {
     setTimeout(() => { justDragged.current = false }, 0)
     if (Math.abs(g.dx) > 80 && Math.abs(g.dx) >= Math.abs(g.dy)) rate(g.dx > 0 ? 'easy' : 'hard')
     else if (g.dy < -80) rate('easy')
+    else if (g.dy > 80) back()
   }
   // A drag that starts on a word or picture must not also count as a tap on it.
   const onClickCapture = e => {
@@ -274,14 +282,44 @@ function Feed({ built, vocabById, onRestart }) {
   }
   const rateRef = useRef(rate)
   rateRef.current = rate
+  const backRef = useRef(back)
+  backRef.current = back
+  const rootRef = useRef(null)
   useEffect(() => {
     const onKey = e => {
       if (e.altKey || e.metaKey || e.ctrlKey) return
-      if (e.key === 'ArrowRight' || e.key === 'ArrowUp') rateRef.current('easy')
+      if (e.key === 'ArrowRight' || e.key === 'ArrowDown') rateRef.current('easy')
       else if (e.key === 'ArrowLeft') rateRef.current('hard')
+      else if (e.key === 'ArrowUp') backRef.current()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
+  }, [])
+  // Trackpad / mouse-wheel "swipe": scroll down = next, scroll up = back.
+  // One gesture moves one card; trackpad momentum is ignored until the wheel goes quiet.
+  useEffect(() => {
+    const el = rootRef.current
+    if (!el) return
+    let acc = 0
+    let spent = false
+    let quiet = null
+    const onWheel = e => {
+      // Only while this tab is on screen and the pointer is over the chapter area.
+      if (!el.offsetParent || !e.target.closest?.('.tab-content')) return
+      if (Math.abs(e.deltaY) < Math.abs(e.deltaX)) return // horizontal scroll: leave alone
+      e.preventDefault()
+      clearTimeout(quiet)
+      quiet = setTimeout(() => { acc = 0; spent = false }, 160)
+      if (spent) return
+      acc += e.deltaY
+      if (Math.abs(acc) > 45) {
+        spent = true
+        if (acc > 0) rateRef.current('easy')
+        else backRef.current()
+      }
+    }
+    window.addEventListener('wheel', onWheel, { passive: false })
+    return () => { window.removeEventListener('wheel', onWheel); clearTimeout(quiet) }
   }, [])
   const tilt = drag ? { transform: `translate(${drag.dx}px, ${drag.dy}px) rotate(${drag.dx / 25}deg)`, transition: 'none', animation: 'none' } : undefined
   const hint = drag && Math.abs(drag.dx) > 50 ? (drag.dx > 0 ? 'easy' : 'hard') : null
@@ -301,7 +339,7 @@ function Feed({ built, vocabById, onRestart }) {
   }
 
   return (
-    <div className="imm">
+    <div className="imm" ref={rootRef}>
       <div className="imm-progress" aria-hidden="true"><div className="imm-progress-bar" style={{ width: `${pct}%` }} /></div>
 
       <div
