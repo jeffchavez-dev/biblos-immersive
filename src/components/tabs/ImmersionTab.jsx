@@ -24,18 +24,36 @@ function partParagraphs(story, part) {
   return out
 }
 
-function buildSentences(paragraphs, forms) {
+// `deck` (optional, from immersion.json) limits a run to a chosen set of vocab ids:
+//   words   – the words to teach
+//   neutral – words allowed in sentences but not taught (e.g. ἐστιν)
+//   paragraphs – optional story paragraph ids to draw sentences from
+// A sentence containing any other pictured word is left out, so learners never meet
+// a word the deck has not taught.
+function buildSentences(paragraphs, forms, deck) {
+  const allowed = deck ? new Set(deck.words) : null
+  const neutral = new Set(deck?.neutral || [])
   const sentences = []
+  const keep = cur => {
+    if (cur.length && !cur.some(t => t.blocked)) sentences.push(cur)
+  }
   for (const p of paragraphs) {
+    if (deck?.paragraphs && !deck.paragraphs.includes(p.id)) continue
     let cur = []
     for (const w of p.words) {
-      cur.push({ text: w.greek, vid: forms[strip(w.greek)] ?? null })
+      let vid = forms[strip(w.greek)] ?? null
+      let blocked = false
+      if (allowed && vid != null) {
+        if (neutral.has(vid)) vid = null
+        else if (!allowed.has(vid)) { vid = null; blocked = true }
+      }
+      cur.push({ text: w.greek, vid, blocked })
       if (/[.·;]»?$/.test(w.greek)) {
-        sentences.push(cur)
+        keep(cur)
         cur = []
       }
     }
-    if (cur.length) sentences.push(cur)
+    keep(cur)
   }
   return sentences
 }
@@ -137,7 +155,7 @@ export default function ImmersionTab({ story, vocabulary, immersion, activePart 
 
   const built = useMemo(() => {
     if (!story || !immersion) return null
-    const sentences = buildSentences(partParagraphs(story, immersion.part), immersion.forms)
+    const sentences = buildSentences(partParagraphs(story, immersion.part), immersion.forms, immersion.deck)
     return buildDeck(sentences, vocabById)
   }, [story, immersion, vocabById])
 
