@@ -60,9 +60,20 @@
 .imm-card--end { gap: 28px; }
 .imm-end-mark { font-size: 2.6rem; color: var(--gold); }
 
-.imm-card { touch-action: pan-y; user-select: none; position: relative; cursor: grab; }
+.imm-card { touch-action: none; user-select: none; position: relative; cursor: grab; }
 .imm-card--easy { border-color: var(--green); }
 .imm-card--hard { border-color: var(--red); }
 .imm-stamp { position: absolute; top: 14px; font-size: 2.4rem; font-weight: 700; pointer-events: none; }
 .imm-stamp--easy { right: 18px; color: var(--green); }
 .imm-stamp--hard { left: 18px; color: var(--red); }
+
+.imm-card img { -webkit-user-drag: none; user-select: none; pointer-events: none; }
+.imm-opt { pointer-events: auto; }
+
+.imm-image-wrap--sm { max-width: 190px; }
+.imm-options--words { grid-template-columns: 1fr; }
+.imm-opt--text { aspect-ratio: auto; padding: 14px 10px; font-size: 1.7rem; color: var(--deep-blue); background: #fff; border: 2px solid var(--border); }
+.imm-opt--text.imm-opt--right { border-color: var(--green); background: var(--green-light); }
+.imm-opt--text.imm-opt--wrong { border-color: var(--red); background: var(--red-light); }
+.imm-hint { margin-top: -6px; font-size: 0.85rem; letter-spacing: 0.05em; color: var(--grey); opacity: 0.7; pointer-events: none; }
+.imm-score { font-size: 1.6rem; color: var(--deep-blue); font-variant-numeric: tabular-nums; }
