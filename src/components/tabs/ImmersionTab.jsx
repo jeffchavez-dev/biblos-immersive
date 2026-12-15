@@ -78,13 +78,28 @@ function buildDeck(sentences, vocabById) {
   let kindFlip = 0
   const id = () => `c${n++}`
 
+  // A sentence can test a word only when that word is the sole pictured word in it.
+  const sentenceFor = {}
+  for (const s of sentences) {
+    const pictured = [...new Set(s.filter(t => t.vid && vocabById[t.vid]?.image).map(t => t.vid))]
+    if (pictured.length === 1 && !sentenceFor[pictured[0]]) sentenceFor[pictured[0]] = s
+  }
+  const REVIEW_KINDS = ['word', 'sent', 'img']
+
   const check = (vid, extra = {}) => {
-    // New words are checked Greek → picture; reviews alternate with picture → Greek.
-    const kind = counts[vid] ? (kindFlip++ % 2 ? 'word' : 'img') : 'img'
+    // New words are checked Greek → picture; reviews rotate through the other check types.
+    let kind = 'img'
+    if (counts[vid]) {
+      // Next type in the rotation that this word can actually be tested with.
+      for (let tries = 0; tries < REVIEW_KINDS.length; tries++) {
+        const k = REVIEW_KINDS[kindFlip++ % REVIEW_KINDS.length]
+        if (k !== 'sent' || sentenceFor[vid]) { kind = k; break }
+      }
+    }
     counts[vid] = (counts[vid] || 0) + 1
     recent.push(vid)
     if (recent.length > 4) recent.shift()
-    deck.push({ id: id(), type: 'pick', kind, vid, ...extra })
+    deck.push({ id: id(), type: 'pick', kind, vid, sentence: kind === 'sent' ? sentenceFor[vid] : undefined, ...extra })
   }
 
   for (const s of sentences) {
@@ -336,6 +351,8 @@ function Feed({ built, vocabById, onRestart }) {
               <div className="imm-image-wrap imm-image-wrap--sm">
                 <img className="imm-image" src={imgSrc(vocabById[card.vid])} alt="" draggable={false} />
               </div>
+            ) : card.kind === 'sent' ? (
+              <Sentence tokens={card.sentence} />
             ) : (
               <div className="imm-lemma imm-lemma--prompt greek">{head(vocabById[card.vid])}</div>
             )}
