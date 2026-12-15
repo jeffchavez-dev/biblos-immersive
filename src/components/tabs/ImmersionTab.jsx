@@ -99,7 +99,7 @@ function buildDeck(sentences, vocabById) {
     }
     deck.push({ id: id(), type: 'read', sentence: s })
     sinceCheck++
-    if (known.length >= 3 && (untested.length >= 2 || sinceCheck >= 3)) {
+    if (known.length >= 4 && (untested.length >= 2 || sinceCheck >= 3)) {
       let vid = untested.shift()
       if (vid == null) {
         const pool = known.filter(v => !recent.includes(v))
@@ -183,7 +183,7 @@ function Feed({ built, vocabById, onRestart }) {
     // Prefer look-alikes of the same word class so the check is not trivial.
     const same = others.filter(v => posOf(v) === posOf(card.vid))
     const rest = others.filter(v => posOf(v) !== posOf(card.vid))
-    return shuffle([card.vid, ...[...same, ...rest].slice(0, 2)])
+    return shuffle([card.vid, ...[...same, ...rest].slice(0, 3)])
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [card?.id])
 
