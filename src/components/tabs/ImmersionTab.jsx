@@ -1,15 +1,43 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
+import GreekKeyboard from '../GreekKeyboard.jsx'
 import './ImmersionTab.css'
 
-// Greek-only immersion feed (Loquelo-style). No English is rendered anywhere in
-// this tab: words are taught with pictures and in-sentence context.
+// Greek-only immersion feed (Loquelo/Rosetta-style). No English is rendered in the
+// lesson itself: words are taught with pictures and in-sentence context.
 // Deck is derived from story.json + vocabulary.json + immersion.json (form → vocab id).
+//
+// Card types
+//   meet   – a new word: picture, word, the story sentence it comes from
+//   read   – a story sentence; tap a pictured word to see it
+//   pick   – check with four choices (Greek→picture, picture→Greek, sentence→picture)
+//   type   – write the Greek word for a picture
+//   fill   – fill the missing word of a story sentence
+//   speak  – placeholder (needs audio + speech recognition; flagged as coming later)
+//   award / recap – end-of-part screens
 
 const strip = s =>
   s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^α-ω]/g, '')
 
 const imgSrc = v => `/vocab-images/${v.image}`
 const head = v => v.greek.split(',')[0].trim()
+const bare = t => t.replace(/[.,·;«»]/g, '')
+
+const ANSWERABLE = new Set(['pick', 'type', 'fill'])
+
+// Card titles: Greek imperatives (+ an icon). Authored here, flagged for review.
+const TITLES = {
+  meet:   { icon: '🖼️', text: 'Μάθε' },
+  read:   { icon: '📖', text: 'Ἀνάγνωθι' },
+  pick:   { icon: '👆', text: 'Ἔκλεξον' },
+  type:   { icon: '✏️', text: 'Γράψον' },
+  fill:   { icon: '🧩', text: 'Πλήρωσον' },
+  speak:  { icon: '🎤', text: 'Λέγε' },
+  award:  { icon: '🏆', text: 'Εὖγε' },
+  recap:  { icon: '🗣️', text: 'Δύνασαι λέγειν' },
+}
+
+// Temporary marker for features that are designed but not built yet (audio, speaking).
+const SOON = 'Soon'
 
 function partParagraphs(story, part) {
   const out = []
@@ -25,9 +53,10 @@ function partParagraphs(story, part) {
 }
 
 // `deck` (optional, from immersion.json) limits a run to a chosen set of vocab ids:
-//   words   – the words to teach
-//   neutral – words allowed in sentences but not taught (e.g. ἐστιν)
+//   words      – the words to teach
+//   neutral    – words allowed in sentences but not taught (e.g. ἐστιν)
 //   paragraphs – optional story paragraph ids to draw sentences from
+//   partSize   – words per part (default 5)
 // A sentence containing any other pictured word is left out, so learners never meet
 // a word the deck has not taught.
 function buildSentences(paragraphs, forms, deck) {
@@ -67,7 +96,8 @@ function shuffle(arr) {
   return a
 }
 
-function buildDeck(sentences, vocabById) {
+function buildDeck(sentences, vocabById, deckCfg) {
+  const PART_SIZE = deckCfg?.partSize || 5
   const deck = []
   const known = []
   const counts = {} // times each word has been checked
@@ -76,21 +106,27 @@ function buildDeck(sentences, vocabById) {
   let n = 0
   let sinceCheck = 0
   let kindFlip = 0
+  let partStart = 0
+  let readsInPart = 0
   const id = () => `c${n++}`
 
   // A sentence can test a word only when that word is the sole pictured word in it.
   const sentenceFor = {}
+  const formOf = {}
   for (const s of sentences) {
     const pictured = [...new Set(s.filter(t => t.vid && vocabById[t.vid]?.image).map(t => t.vid))]
-    if (pictured.length === 1 && !sentenceFor[pictured[0]]) sentenceFor[pictured[0]] = s
+    if (pictured.length === 1 && !sentenceFor[pictured[0]]) {
+      sentenceFor[pictured[0]] = s
+      formOf[pictured[0]] = bare(s.find(t => t.vid === pictured[0]).text)
+    }
   }
   const REVIEW_KINDS = ['word', 'sent', 'img']
 
+  // Only words already met can appear as wrong answers, so each card carries a snapshot.
   const check = (vid, extra = {}) => {
     // New words are checked Greek → picture; reviews rotate through the other check types.
     let kind = 'img'
     if (counts[vid]) {
-      // Next type in the rotation that this word can actually be tested with.
       for (let tries = 0; tries < REVIEW_KINDS.length; tries++) {
         const k = REVIEW_KINDS[kindFlip++ % REVIEW_KINDS.length]
         if (k !== 'sent' || sentenceFor[vid]) { kind = k; break }
@@ -99,7 +135,23 @@ function buildDeck(sentences, vocabById) {
     counts[vid] = (counts[vid] || 0) + 1
     recent.push(vid)
     if (recent.length > 4) recent.shift()
-    deck.push({ id: id(), type: 'pick', kind, vid, sentence: kind === 'sent' ? sentenceFor[vid] : undefined, ...extra })
+    deck.push({ id: id(), type: 'pick', kind, vid, pool: [...known], sentence: kind === 'sent' ? sentenceFor[vid] : undefined, ...extra })
+  }
+
+  // End of a part: consolidate its words, write/fill, speaking placeholder, award, recap.
+  const closePart = () => {
+    const words = known.slice(partStart)
+    if (!words.length) return
+    for (const vid of shuffle(words).sort((a, b) => (counts[a] || 0) - (counts[b] || 0))) check(vid, { final: true })
+    for (const vid of shuffle(words).slice(0, 2)) deck.push({ id: id(), type: 'type', vid })
+    for (const vid of shuffle(words.filter(v => sentenceFor[v])).slice(0, 2)) {
+      deck.push({ id: id(), type: 'fill', vid, sentence: sentenceFor[vid], pool: [...known] })
+    }
+    deck.push({ id: id(), type: 'speak', vid: words[words.length - 1] })
+    deck.push({ id: id(), type: 'award', n: readsInPart })
+    deck.push({ id: id(), type: 'recap', vids: [...words] })
+    partStart = known.length
+    readsInPart = 0
   }
 
   for (const s of sentences) {
@@ -113,6 +165,7 @@ function buildDeck(sentences, vocabById) {
       untested.push(vid)
     }
     deck.push({ id: id(), type: 'read', sentence: s })
+    readsInPart++
     sinceCheck++
     if (known.length >= 4 && (untested.length >= 2 || sinceCheck >= 3)) {
       let vid = untested.shift()
@@ -125,17 +178,28 @@ function buildDeck(sentences, vocabById) {
       check(vid)
       sinceCheck = 0
     }
+    if (known.length - partStart >= PART_SIZE) closePart()
   }
-  // Short closing review: the words checked least so far.
-  const closing = shuffle(known).sort((x, y) => (counts[x] || 0) - (counts[y] || 0)).slice(0, 10)
-  for (const vid of closing) check(vid, { final: true })
-  return { deck, known }
+  closePart()
+  return { deck, formOf }
 }
 
-function Sentence({ tokens, highlight, onTap, activeVid }) {
+// Tiny ref so Sentence can style only tappable (pictured) words.
+const vocabHasImage = { current: null }
+
+function Sentence({ tokens, highlight, onTap, activeVid, blank, filled }) {
   return (
     <p className="imm-sentence greek">
       {tokens.map((t, i) => {
+        if (blank != null && t.vid === blank) {
+          const lead = t.text.match(/^[«]+/)?.[0] || ''
+          const tail = t.text.match(/[.,·;»]+$/)?.[0] || ''
+          return (
+            <Fragment key={i}>
+              {lead}<span className={`imm-blank ${filled ? 'imm-blank--filled' : ''}`}>{filled || ' '}</span>{tail}{' '}
+            </Fragment>
+          )
+        }
         const cls = [
           'imm-word',
           onTap && t.vid && vocabHasImage.current?.[t.vid] ? 'imm-word--tap' : '',
@@ -156,8 +220,26 @@ function Sentence({ tokens, highlight, onTap, activeVid }) {
   )
 }
 
-// Tiny ref so Sentence can style only tappable (pictured) words.
-const vocabHasImage = { current: null }
+function Title({ type }) {
+  const t = TITLES[type]
+  return (
+    <div className="imm-title" aria-hidden="true">
+      <span className="imm-title-icon">{t.icon}</span>
+      <span className="greek">{t.text}</span>
+    </div>
+  )
+}
+
+// Audio is designed but not built yet: no Koine recordings exist. Disabled on purpose.
+function AudioRow() {
+  return (
+    <div className="imm-audio">
+      <button className="imm-audio-btn" disabled aria-label="Listen" title="Available later">🔊</button>
+      <button className="imm-audio-btn" disabled aria-label="Listen slowly" title="Available later">🐢</button>
+      <span className="imm-soon" title="Available later">{SOON}</span>
+    </div>
+  )
+}
 
 export default function ImmersionTab({ story, vocabulary, immersion, activePart }) {
   const part = immersion?.part
@@ -171,7 +253,7 @@ export default function ImmersionTab({ story, vocabulary, immersion, activePart 
   const built = useMemo(() => {
     if (!story || !immersion) return null
     const sentences = buildSentences(partParagraphs(story, immersion.part), immersion.forms, immersion.deck)
-    return buildDeck(sentences, vocabById)
+    return buildDeck(sentences, vocabById, immersion.deck)
   }, [story, immersion, vocabById])
 
   const [run, setRun] = useState(0)
@@ -185,62 +267,78 @@ function Feed({ built, vocabById, onRestart }) {
   const [queue, setQueue] = useState(built.deck)
   const [idx, setIdx] = useState(0)
   const [peek, setPeek] = useState(null)
-  const [picked, setPicked] = useState(null)
+  const [picked, setPicked] = useState(null) // chosen option (pick / fill)
+  const [typed, setTyped] = useState('')
+  const [result, setResult] = useState(null) // null | 'right' | 'wrong' for answerable cards
   const [score, setScore] = useState({ right: 0, total: 0 })
 
   const card = queue[idx]
   const done = idx >= queue.length
 
+  // Wrong answers only come from words the learner has already met, preferring the
+  // same word class so the check is not trivial.
   const options = useMemo(() => {
-    if (!card || card.type !== 'pick') return []
+    if (!card || (card.type !== 'pick' && card.type !== 'fill')) return []
     const posOf = id => (vocabById[id]?.partOfSpeech || '').split(/[ (]/)[0]
-    const others = shuffle(built.known.filter(v => v !== card.vid))
-    // Prefer look-alikes of the same word class so the check is not trivial.
+    // Fill-in choices are written forms, so only words that have one can be offered.
+    const others = shuffle(card.pool.filter(v => v !== card.vid && (card.type !== 'fill' || built.formOf[v])))
     const same = others.filter(v => posOf(v) === posOf(card.vid))
     const rest = others.filter(v => posOf(v) !== posOf(card.vid))
-    return shuffle([card.vid, ...[...same, ...rest].slice(0, 3)])
+    const n = card.type === 'fill' ? 2 : 3
+    return shuffle([card.vid, ...[...same, ...rest].slice(0, n)])
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [card?.id])
 
-  const advance = () => {
+  const reset = () => {
     setPeek(null)
     setPicked(null)
+    setTyped('')
+    setResult(null)
+  }
+  const advance = () => {
+    reset()
     setIdx(i => i + 1)
   }
 
-  const choose = vid => {
-    if (picked != null) return
-    setPicked(vid)
-    if (/^c\d+$/.test(card.id)) setScore(sc => ({ right: sc.right + (vid === card.vid ? 1 : 0), total: sc.total + 1 }))
-    if (vid !== card.vid) {
-      // Missed words come back a few cards later.
-      setQueue(q => {
-        const next = [...q]
-        next.splice(Math.min(idx + 4, next.length), 0, { ...card, id: `${card.id}r${idx}` })
-        return next
-      })
-    }
+  const requeueAt = (offset, tag) =>
+    setQueue(q => {
+      const next = [...q]
+      next.splice(Math.min(idx + offset, next.length), 0, { ...card, id: `${card.id}${tag}${idx}` })
+      return next
+    })
+
+  // Record an answer. Missed cards come back a few cards later.
+  const settle = right => {
+    setResult(right ? 'right' : 'wrong')
+    if (/^c\d+$/.test(card.id)) setScore(sc => ({ right: sc.right + (right ? 1 : 0), total: sc.total + 1 }))
+    if (!right) requeueAt(4, 'r')
+  }
+  const choose = key => {
+    if (result != null) return
+    setPicked(key)
+    settle(key === card.vid)
+  }
+  const submitTyped = () => {
+    if (result != null || !typed.trim()) return
+    settle(strip(typed) === strip(head(vocabById[card.vid])))
+  }
+  const onKbKey = k => {
+    if (result != null) return
+    setTyped(t => (k === '⌫' ? Array.from(t).slice(0, -1).join('') : t + k))
   }
 
   // Swipe: up = next, right = easy (just go on), left = hard (comes back later).
-  // Picture checks must be answered before they can be swiped away.
-  const locked = card?.type === 'pick' && picked == null
-  const requeue = () =>
-    setQueue(q => {
-      const next = [...q]
-      next.splice(Math.min(idx + 4, next.length), 0, { ...card, id: `${card.id}h${idx}` })
-      return next
-    })
+  // Answerable cards must be answered before they can be swiped away.
+  const locked = !!card && ANSWERABLE.has(card.type) && result == null
   const rate = dir => {
     if (!card || locked) return
-    if (dir === 'hard' && !(card.type === 'pick' && picked !== card.vid)) requeue()
+    if (dir === 'hard' && result !== 'wrong') requeueAt(4, 'h')
     advance()
   }
-  // Back: return to the previous card. Answered checks are not re-opened.
+  // Back: return to the previous card. Answered cards are not re-opened.
   const back = () => {
-    if (!card || locked || idx === 0 || queue[idx - 1].type === 'pick') return
-    setPeek(null)
-    setPicked(null)
+    if (!card || locked || idx === 0 || ANSWERABLE.has(queue[idx - 1].type)) return
+    reset()
     setIdx(i => i - 1)
   }
   const [drag, setDrag] = useState(null)
@@ -288,6 +386,7 @@ function Feed({ built, vocabById, onRestart }) {
   useEffect(() => {
     const onKey = e => {
       if (e.altKey || e.metaKey || e.ctrlKey) return
+      if (e.target.matches?.('input, textarea')) return // typing, not swiping
       if (e.key === 'ArrowRight' || e.key === 'ArrowDown') rateRef.current('easy')
       else if (e.key === 'ArrowLeft') rateRef.current('hard')
       else if (e.key === 'ArrowUp') backRef.current()
@@ -338,9 +437,19 @@ function Feed({ built, vocabById, onRestart }) {
     )
   }
 
+  const next = <button className="imm-next" onClick={advance} aria-label="Next">›</button>
+  const mark = (
+    <div className={`imm-mark ${result === 'wrong' ? 'imm-mark--wrong' : ''}`} aria-hidden="true">
+      {result != null && (result === 'right' ? '✓' : '✗')}
+    </div>
+  )
+
   return (
     <div className="imm" ref={rootRef}>
-      <div className="imm-progress" aria-hidden="true"><div className="imm-progress-bar" style={{ width: `${pct}%` }} /></div>
+      <div className="imm-progress-row">
+        <div className="imm-progress" aria-hidden="true"><div className="imm-progress-bar" style={{ width: `${pct}%` }} /></div>
+        <span className="imm-pct">{pct}%</span>
+      </div>
 
       <div
         className={`imm-card ${hint ? `imm-card--${hint}` : ''}`}
@@ -354,6 +463,8 @@ function Feed({ built, vocabById, onRestart }) {
         onDragStart={e => e.preventDefault()}
       >
         {hint && <div className={`imm-stamp imm-stamp--${hint}`} aria-hidden="true">{hint === 'easy' ? '✓' : '✗'}</div>}
+        <Title type={card.type === 'speak' ? 'speak' : card.type} />
+
         {card.type === 'meet' && (() => {
           const v = vocabById[card.vid]
           return (
@@ -362,8 +473,9 @@ function Feed({ built, vocabById, onRestart }) {
                 <img className="imm-image" src={imgSrc(v)} alt="" draggable={false} />
               </div>
               <div className="imm-lemma greek">{head(v)}</div>
+              <AudioRow />
               <Sentence tokens={card.sentence} highlight={card.vid} />
-              <button className="imm-next" onClick={advance} aria-label="Next">›</button>
+              {next}
             </>
           )
         })()}
@@ -379,7 +491,8 @@ function Feed({ built, vocabById, onRestart }) {
                 </>
               )}
             </div>
-            <button className="imm-next" onClick={advance} aria-label="Next">›</button>
+            <AudioRow />
+            {next}
           </>
         )}
 
@@ -396,7 +509,7 @@ function Feed({ built, vocabById, onRestart }) {
             )}
             <div className={`imm-options ${card.kind === 'word' ? 'imm-options--words' : ''}`}>
               {options.map(vid => {
-                const state = picked == null ? '' : vid === card.vid ? 'imm-opt--right' : vid === picked ? 'imm-opt--wrong' : 'imm-opt--dim'
+                const state = result == null ? '' : vid === card.vid ? 'imm-opt--right' : vid === picked ? 'imm-opt--wrong' : 'imm-opt--dim'
                 return (
                   <button key={vid} className={`imm-opt ${card.kind === 'word' ? 'imm-opt--text greek' : ''} ${state}`} onClick={() => choose(vid)}>
                     {card.kind === 'word' ? head(vocabById[vid]) : <img src={imgSrc(vocabById[vid])} alt="" draggable={false} />}
@@ -404,10 +517,103 @@ function Feed({ built, vocabById, onRestart }) {
                 )
               })}
             </div>
-            <div className={`imm-mark ${picked != null && picked !== card.vid ? 'imm-mark--wrong' : ''}`} aria-hidden="true">
-              {picked != null && (picked === card.vid ? '✓' : '✗')}
+            {mark}
+            {result != null && next}
+          </>
+        )}
+
+        {card.type === 'fill' && (
+          <>
+            <div className="imm-image-wrap imm-image-wrap--xs">
+              <img className="imm-image" src={imgSrc(vocabById[card.vid])} alt="" draggable={false} />
             </div>
-            {picked != null && <button className="imm-next" onClick={advance} aria-label="Next">›</button>}
+            <Sentence tokens={card.sentence} blank={card.vid} filled={result != null ? built.formOf[card.vid] : null} />
+            <div className="imm-options imm-options--words imm-options--fill">
+              {options.map(vid => {
+                const state = result == null ? '' : vid === card.vid ? 'imm-opt--right' : vid === picked ? 'imm-opt--wrong' : 'imm-opt--dim'
+                return (
+                  <button key={vid} className={`imm-opt imm-opt--text greek ${state}`} onClick={() => choose(vid)}>
+                    {built.formOf[vid]}
+                  </button>
+                )
+              })}
+            </div>
+            {mark}
+            {result != null && next}
+          </>
+        )}
+
+        {card.type === 'type' && (
+          <>
+            <div className="imm-image-wrap imm-image-wrap--xs">
+              <img className="imm-image" src={imgSrc(vocabById[card.vid])} alt="" draggable={false} />
+            </div>
+            <input
+              className={`imm-input greek ${result ? `imm-input--${result}` : ''}`}
+              value={typed}
+              onChange={e => result == null && setTyped(e.target.value)}
+              onKeyDown={e => { if (e.key === 'Enter') submitTyped() }}
+              inputMode="none"
+              autoComplete="off"
+              autoCorrect="off"
+              spellCheck={false}
+              aria-label="Answer"
+              placeholder="…"
+              readOnly={result != null}
+            />
+            {result === 'wrong' && <div className="imm-correct greek">{head(vocabById[card.vid])}</div>}
+            {result == null ? (
+              <>
+                <GreekKeyboard onKey={onKbKey} />
+                <button className="imm-submit" onClick={submitTyped} disabled={!typed.trim()} aria-label="Check">✓</button>
+              </>
+            ) : (
+              <>
+                {mark}
+                {next}
+              </>
+            )}
+          </>
+        )}
+
+        {card.type === 'speak' && (() => {
+          const v = vocabById[card.vid]
+          return (
+            <>
+              <div className="imm-image-wrap imm-image-wrap--sm">
+                <img className="imm-image" src={imgSrc(v)} alt="" draggable={false} />
+              </div>
+              <div className="imm-lemma greek">{head(v)}</div>
+              <div className="imm-mic-wrap">
+                <button className="imm-mic" disabled aria-label="Speak" title="Available later">🎤</button>
+                <span className="imm-soon" title="Available later">{SOON}</span>
+              </div>
+              {next}
+            </>
+          )
+        })()}
+
+        {card.type === 'award' && (
+          <>
+            <div className="imm-award">
+              <div className="imm-award-icon">📖</div>
+              <div className="imm-award-n">{card.n}</div>
+            </div>
+            {next}
+          </>
+        )}
+
+        {card.type === 'recap' && (
+          <>
+            <div className="imm-recap">
+              {card.vids.map(vid => (
+                <div className="imm-tile" key={vid}>
+                  <img src={imgSrc(vocabById[vid])} alt="" draggable={false} />
+                  <span className="greek">{head(vocabById[vid])}</span>
+                </div>
+              ))}
+            </div>
+            {next}
           </>
         )}
 

@@ -1,7 +1,9 @@
 .imm { max-width: 480px; margin: 0 auto; padding: 8px 0 40px; display: flex; flex-direction: column; gap: 16px; }
 .imm-empty { text-align: center; color: var(--grey); padding: 60px 0; font-size: 1.2rem; }
 
-.imm-progress { height: 4px; background: var(--border); border-radius: 4px; overflow: hidden; }
+.imm-progress-row { display: flex; align-items: center; gap: 10px; }
+.imm-progress { flex: 1; height: 4px; background: var(--border); border-radius: 4px; overflow: hidden; }
+.imm-pct { font-size: 0.72rem; color: var(--grey); font-variant-numeric: tabular-nums; min-width: 2.4em; text-align: right; }
 .imm-progress-bar { height: 100%; background: var(--gold); transition: width 0.3s ease; }
 
 .imm-card {
@@ -21,7 +23,7 @@
 }
 @keyframes imm-in { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
 
-.imm-image-wrap { width: 100%; aspect-ratio: 16 / 9; max-width: 380px; border-radius: 14px; overflow: hidden; background: var(--grey-light); }
+.imm-image-wrap { width: 100%; aspect-ratio: 16 / 9; max-width: 320px; border-radius: 14px; overflow: hidden; background: var(--grey-light); }
 .imm-image { width: 100%; height: 100%; object-fit: cover; display: block; }
 
 .imm-lemma { font-size: 2.1rem; color: var(--deep-blue); line-height: 1.2; }
@@ -77,3 +79,37 @@
 .imm-opt--text.imm-opt--wrong { border-color: var(--red); background: var(--red-light); }
 .imm-hint { margin-top: -6px; font-size: 0.85rem; letter-spacing: 0.05em; color: var(--grey); opacity: 0.7; pointer-events: none; }
 .imm-score { font-size: 1.6rem; color: var(--deep-blue); font-variant-numeric: tabular-nums; }
+
+/* Titles */
+.imm-title { align-self: stretch; display: flex; align-items: center; justify-content: center; gap: 8px; margin: -8px 0 -2px; font-size: 0.82rem; letter-spacing: 0.08em; color: var(--gold); font-weight: 600; }
+.imm-title-icon { font-size: 1rem; filter: saturate(0.8); }
+
+/* Audio + speaking placeholders (designed, not built yet) */
+.imm-audio { display: flex; align-items: center; gap: 8px; }
+.imm-audio-btn, .imm-mic { background: var(--grey-light); border: 1px dashed var(--border); color: var(--grey); border-radius: 999px; width: 38px; height: 38px; font-size: 1rem; opacity: 0.55; cursor: not-allowed; }
+.imm-mic { width: 72px; height: 72px; font-size: 1.8rem; }
+.imm-mic-wrap { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.imm-soon { font-size: 0.62rem; letter-spacing: 0.06em; text-transform: uppercase; background: var(--gold-light); color: #6b5513; border-radius: 999px; padding: 2px 8px; font-weight: 600; }
+
+/* Fill / type */
+.imm-image-wrap--xs { max-width: 190px; }
+.imm-blank { display: inline-block; min-width: 4.4em; border-bottom: 2px solid var(--gold); text-align: center; margin: 0 2px; }
+.imm-blank--filled { color: var(--green); border-bottom-color: var(--green); font-weight: 600; }
+.imm-options--fill { grid-template-columns: 1fr; gap: 8px; }
+.imm-input { width: 100%; max-width: 320px; text-align: center; font-size: 1.7rem; padding: 10px 12px; border: 2px solid var(--border); border-radius: 12px; background: #fff; color: var(--deep-blue); outline: none; }
+.imm-input:focus { border-color: var(--gold); }
+.imm-input--right { border-color: var(--green); background: var(--green-light); }
+.imm-input--wrong { border-color: var(--red); background: var(--red-light); }
+.imm-correct { font-size: 1.5rem; color: var(--green); }
+.imm-submit { width: 56px; height: 44px; border-radius: 22px; background: var(--deep-blue); color: #fff; font-size: 1.3rem; box-shadow: var(--shadow); }
+.imm-submit:disabled { background: var(--border); color: var(--grey); box-shadow: none; cursor: default; }
+.imm-card .greek-kb { width: 100%; }
+
+/* Award + recap */
+.imm-award { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 18px 40px; border: 1px solid var(--border); border-radius: 18px; background: var(--parchment); }
+.imm-award-icon { font-size: 2.2rem; }
+.imm-award-n { font-size: 3.6rem; font-weight: 700; color: var(--deep-blue); line-height: 1; }
+.imm-recap { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; width: 100%; }
+.imm-tile { width: 30%; min-width: 120px; flex: 0 0 auto; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; background: #fff; display: flex; flex-direction: column; }
+.imm-tile img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; display: block; }
+.imm-tile span { padding: 6px 4px; font-size: 1.1rem; color: var(--deep-blue); }
