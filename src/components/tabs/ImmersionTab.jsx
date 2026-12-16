@@ -54,13 +54,16 @@ function partParagraphs(story, part) {
 
 // `deck` (optional, from immersion.json) limits a run to a chosen set of vocab ids:
 //   words      – the words to teach
+//   known      – words assumed already known (earlier parts): allowed in sentences,
+//                shown in recaps/checks as wrong answers, but never taught here
 //   neutral    – words allowed in sentences but not taught (e.g. ἐστιν)
 //   paragraphs – optional story paragraph ids to draw sentences from
+//   avoidPairs – pairs of words whose pictures are too alike to appear as each other's wrong answer
 //   partSize   – words per part (default 5)
 // A sentence containing any other pictured word is left out, so learners never meet
 // a word the deck has not taught.
 function buildSentences(paragraphs, forms, deck) {
-  const allowed = deck ? new Set(deck.words) : null
+  const allowed = deck ? new Set([...deck.words, ...(deck.known || [])]) : null
   const neutral = new Set(deck?.neutral || [])
   const sentences = []
   const keep = cur => {
@@ -98,6 +101,8 @@ function shuffle(arr) {
 
 function buildDeck(sentences, vocabById, deckCfg) {
   const PART_SIZE = deckCfg?.partSize || 5
+  const base = deckCfg?.known || [] // assumed known before this deck
+  const taught = deckCfg ? new Set(deckCfg.words) : null
   const deck = []
   const known = []
   const counts = {} // times each word has been checked
@@ -110,14 +115,20 @@ function buildDeck(sentences, vocabById, deckCfg) {
   let readsInPart = 0
   const id = () => `c${n++}`
 
-  // A sentence can test a word only when that word is the sole pictured word in it.
+  // For each taught word, the simplest sentence that contains it (fewest pictured words,
+  // then shortest). Other words in that sentence are kept out of the wrong answers, so
+  // the answer stays unique.
   const sentenceFor = {}
   const formOf = {}
+  const pictured = s => [...new Set(s.filter(t => t.vid && vocabById[t.vid]?.image).map(t => t.vid))]
   for (const s of sentences) {
-    const pictured = [...new Set(s.filter(t => t.vid && vocabById[t.vid]?.image).map(t => t.vid))]
-    if (pictured.length === 1 && !sentenceFor[pictured[0]]) {
-      sentenceFor[pictured[0]] = s
-      formOf[pictured[0]] = bare(s.find(t => t.vid === pictured[0]).text)
+    for (const vid of pictured(s)) {
+      if (taught && !taught.has(vid)) continue
+      const best = sentenceFor[vid]
+      if (!best || pictured(s).length < pictured(best).length || (pictured(s).length === pictured(best).length && s.length < best.length)) {
+        sentenceFor[vid] = s
+        formOf[vid] = bare(s.find(t => t.vid === vid).text)
+      }
     }
   }
   const REVIEW_KINDS = ['word', 'sent', 'img']
@@ -135,7 +146,7 @@ function buildDeck(sentences, vocabById, deckCfg) {
     counts[vid] = (counts[vid] || 0) + 1
     recent.push(vid)
     if (recent.length > 4) recent.shift()
-    deck.push({ id: id(), type: 'pick', kind, vid, pool: [...known], sentence: kind === 'sent' ? sentenceFor[vid] : undefined, ...extra })
+    deck.push({ id: id(), type: 'pick', kind, vid, pool: [...base, ...known], sentence: kind === 'sent' ? sentenceFor[vid] : undefined, ...extra })
   }
 
   // End of a part: consolidate its words, write/fill, speaking placeholder, award, recap.
@@ -145,7 +156,7 @@ function buildDeck(sentences, vocabById, deckCfg) {
     for (const vid of shuffle(words).sort((a, b) => (counts[a] || 0) - (counts[b] || 0))) check(vid, { final: true })
     for (const vid of shuffle(words).slice(0, 2)) deck.push({ id: id(), type: 'type', vid })
     for (const vid of shuffle(words.filter(v => sentenceFor[v])).slice(0, 2)) {
-      deck.push({ id: id(), type: 'fill', vid, sentence: sentenceFor[vid], pool: [...known] })
+      deck.push({ id: id(), type: 'fill', vid, sentence: sentenceFor[vid], pool: [...base, ...known] })
     }
     deck.push({ id: id(), type: 'speak', vid: words[words.length - 1] })
     deck.push({ id: id(), type: 'award', n: readsInPart })
@@ -154,10 +165,16 @@ function buildDeck(sentences, vocabById, deckCfg) {
     readsInPart = 0
   }
 
+  // Every word this deck will teach, in order of first appearance. The last part is
+  // closed after the final sentence, so sentences after its last new word still play.
+  const totalWords = new Set(
+    sentences.flat().filter(t => t.vid && vocabById[t.vid]?.image && !base.includes(t.vid) && (!taught || taught.has(t.vid))).map(t => t.vid)
+  ).size
+
   for (const s of sentences) {
     const fresh = []
     for (const t of s) {
-      if (t.vid && vocabById[t.vid]?.image && !known.includes(t.vid) && !fresh.includes(t.vid)) fresh.push(t.vid)
+      if (t.vid && vocabById[t.vid]?.image && !base.includes(t.vid) && !known.includes(t.vid) && !fresh.includes(t.vid)) fresh.push(t.vid)
     }
     for (const vid of fresh) {
       deck.push({ id: id(), type: 'meet', vid, sentence: s })
@@ -178,10 +195,10 @@ function buildDeck(sentences, vocabById, deckCfg) {
       check(vid)
       sinceCheck = 0
     }
-    if (known.length - partStart >= PART_SIZE) closePart()
+    if (known.length - partStart >= PART_SIZE && known.length < totalWords) closePart()
   }
   closePart()
-  return { deck, formOf }
+  return { deck, formOf, avoid: deckCfg?.avoidPairs || [] }
 }
 
 // Tiny ref so Sentence can style only tappable (pictured) words.
@@ -242,7 +259,7 @@ function AudioRow() {
 }
 
 export default function ImmersionTab({ story, vocabulary, immersion, activePart }) {
-  const part = immersion?.part
+  const cfg = immersion?.parts?.[activePart]
   const vocabById = useMemo(() => {
     const m = {}
     for (const v of vocabulary || []) m[v.id] = v
@@ -251,16 +268,14 @@ export default function ImmersionTab({ story, vocabulary, immersion, activePart 
   }, [vocabulary])
 
   const built = useMemo(() => {
-    if (!story || !immersion) return null
-    const sentences = buildSentences(partParagraphs(story, immersion.part), immersion.forms, immersion.deck)
-    return buildDeck(sentences, vocabById, immersion.deck)
-  }, [story, immersion, vocabById])
+    if (!story || !cfg) return null
+    const sentences = buildSentences(partParagraphs(story, activePart), cfg.forms, cfg.deck)
+    return buildDeck(sentences, vocabById, cfg.deck)
+  }, [story, cfg, activePart, vocabById])
 
   const [run, setRun] = useState(0)
-  if (!built || activePart !== part) {
-    return <div className="imm-empty greek">{built ? 'Μέρος Αʹ μόνον.' : '—'}</div>
-  }
-  return <Feed key={run} built={built} vocabById={vocabById} onRestart={() => setRun(r => r + 1)} />
+  if (!built) return <div className="imm-empty greek">—</div>
+  return <Feed key={`${activePart}-${run}`} built={built} vocabById={vocabById} onRestart={() => setRun(r => r + 1)} />
 }
 
 function Feed({ built, vocabById, onRestart }) {
@@ -281,7 +296,17 @@ function Feed({ built, vocabById, onRestart }) {
     if (!card || (card.type !== 'pick' && card.type !== 'fill')) return []
     const posOf = id => (vocabById[id]?.partOfSpeech || '').split(/[ (]/)[0]
     // Fill-in choices are written forms, so only words that have one can be offered.
-    const others = shuffle(card.pool.filter(v => v !== card.vid && (card.type !== 'fill' || built.formOf[v])))
+    const inSentence = new Set(card.type === 'fill' || card.kind === 'sent' ? (card.sentence || []).map(t => t.vid) : [])
+    const lookalike = new Set(built.avoid.filter(pr => pr.includes(card.vid)).flat())
+    const others = shuffle(
+      card.pool.filter(v =>
+        v !== card.vid &&
+        !inSentence.has(v) &&
+        !lookalike.has(v) &&
+        // Fill-in choices are written forms, so only words that have one can be offered.
+        (card.type !== 'fill' || built.formOf[v])
+      )
+    )
     const same = others.filter(v => posOf(v) === posOf(card.vid))
     const rest = others.filter(v => posOf(v) !== posOf(card.vid))
     const n = card.type === 'fill' ? 2 : 3
@@ -320,7 +345,8 @@ function Feed({ built, vocabById, onRestart }) {
   }
   const submitTyped = () => {
     if (result != null || !typed.trim()) return
-    settle(strip(typed) === strip(head(vocabById[card.vid])))
+    const t = strip(typed)
+    settle(t === strip(head(vocabById[card.vid])) || t === strip(built.formOf[card.vid] || ''))
   }
   const onKbKey = k => {
     if (result != null) return
