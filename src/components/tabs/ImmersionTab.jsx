@@ -36,6 +36,13 @@ const TITLES = {
   recap:  { icon: '🗣️', text: 'Δύνασαι λέγειν' },
 }
 
+// English meaning of each title, shown on hover only (the lesson itself stays Greek).
+const TITLE_HELP = {
+  meet: 'Learn', read: 'Read', pick: 'Choose', type: 'Write', fill: 'Fill in the blank',
+  speak: 'Say it', award: 'Well done', recap: 'You can now say',
+}
+const LATER = 'available later'
+
 // Temporary marker for features that are designed but not built yet (audio, speaking).
 const SOON = 'Soon'
 
@@ -240,7 +247,7 @@ function Sentence({ tokens, highlight, onTap, activeVid, blank, filled }) {
 function Title({ type }) {
   const t = TITLES[type]
   return (
-    <div className="imm-title" aria-hidden="true">
+    <div className="imm-title" title={TITLE_HELP[type]}>
       <span className="imm-title-icon">{t.icon}</span>
       <span className="greek">{t.text}</span>
     </div>
@@ -251,9 +258,9 @@ function Title({ type }) {
 function AudioRow() {
   return (
     <div className="imm-audio">
-      <button className="imm-audio-btn" disabled aria-label="Listen" title="Available later">🔊</button>
-      <button className="imm-audio-btn" disabled aria-label="Listen slowly" title="Available later">🐢</button>
-      <span className="imm-soon" title="Available later">{SOON}</span>
+      <button className="imm-audio-btn" disabled aria-label="Listen" title={`Listen — ${LATER}`}>🔊</button>
+      <button className="imm-audio-btn" disabled aria-label="Listen slowly" title={`Listen slowly — ${LATER}`}>🐢</button>
+      <span className="imm-soon" title="Coming soon: audio is not recorded yet">{SOON}</span>
     </div>
   )
 }
@@ -314,16 +321,21 @@ function Feed({ built, vocabById, onRestart }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [card?.id])
 
-  const reset = () => {
+  // Answers are remembered per card, so going back reopens a card exactly as it was
+  // left (answered, not re-scored) and going forward again does not ask twice.
+  const saved = useRef({})
+  useEffect(() => {
+    if (card && result != null) saved.current[card.id] = { picked, typed, result }
+  }, [card, result, picked, typed])
+  const goTo = n => {
+    const s = saved.current[queue[n]?.id]
     setPeek(null)
-    setPicked(null)
-    setTyped('')
-    setResult(null)
+    setPicked(s ? s.picked : null)
+    setTyped(s ? s.typed : '')
+    setResult(s ? s.result : null)
+    setIdx(n)
   }
-  const advance = () => {
-    reset()
-    setIdx(i => i + 1)
-  }
+  const advance = () => goTo(idx + 1)
 
   const requeueAt = (offset, tag) =>
     setQueue(q => {
@@ -358,14 +370,16 @@ function Feed({ built, vocabById, onRestart }) {
   const locked = !!card && ANSWERABLE.has(card.type) && result == null
   const rate = dir => {
     if (!card || locked) return
-    if (dir === 'hard' && result !== 'wrong') requeueAt(4, 'h')
+    if (dir === 'hard' && result !== 'wrong' && !saved.current[`${card.id}~h`]) {
+      saved.current[`${card.id}~h`] = true
+      requeueAt(4, 'h')
+    }
     advance()
   }
-  // Back: return to the previous card. Answered cards are not re-opened.
+  // Back: return to the previous card (answered cards reopen as they were left).
   const back = () => {
-    if (!card || locked || idx === 0 || ANSWERABLE.has(queue[idx - 1].type)) return
-    reset()
-    setIdx(i => i - 1)
+    if (idx === 0) return
+    goTo(idx - 1)
   }
   const [drag, setDrag] = useState(null)
   const gesture = useRef(null) // { x, y, moving, dx, dy }
@@ -457,13 +471,14 @@ function Feed({ built, vocabById, onRestart }) {
         <div className="imm-card imm-card--end">
           <div className="imm-end-mark greek">Τέλος</div>
           {score.total > 0 && <div className="imm-score">{score.right} / {score.total}</div>}
-          <button className="imm-next" onClick={onRestart}>↻</button>
+          <button className="imm-next" onClick={onRestart} aria-label="Start again" title="Start again">↻</button>
+          <button className="imm-back" onClick={back} aria-label="Back" title="Back">‹</button>
         </div>
       </div>
     )
   }
 
-  const next = <button className="imm-next" onClick={advance} aria-label="Next">›</button>
+  const next = <button className="imm-next" onClick={advance} aria-label="Next" title="Next">›</button>
   const mark = (
     <div className={`imm-mark ${result === 'wrong' ? 'imm-mark--wrong' : ''}`} aria-hidden="true">
       {result != null && (result === 'right' ? '✓' : '✗')}
@@ -474,7 +489,7 @@ function Feed({ built, vocabById, onRestart }) {
     <div className="imm" ref={rootRef}>
       <div className="imm-progress-row">
         <div className="imm-progress" aria-hidden="true"><div className="imm-progress-bar" style={{ width: `${pct}%` }} /></div>
-        <span className="imm-pct">{pct}%</span>
+        <span className="imm-pct" title="Progress">{pct}%</span>
       </div>
 
       <div
@@ -488,6 +503,7 @@ function Feed({ built, vocabById, onRestart }) {
         onClickCapture={onClickCapture}
         onDragStart={e => e.preventDefault()}
       >
+        <button className="imm-back" onClick={back} disabled={idx === 0} aria-label="Back" title="Back">‹</button>
         {hint && <div className={`imm-stamp imm-stamp--${hint}`} aria-hidden="true">{hint === 'easy' ? '✓' : '✗'}</div>}
         <Title type={card.type === 'speak' ? 'speak' : card.type} />
 
@@ -591,7 +607,7 @@ function Feed({ built, vocabById, onRestart }) {
             {result == null ? (
               <>
                 <GreekKeyboard onKey={onKbKey} />
-                <button className="imm-submit" onClick={submitTyped} disabled={!typed.trim()} aria-label="Check">✓</button>
+                <button className="imm-submit" onClick={submitTyped} disabled={!typed.trim()} aria-label="Check" title="Check answer">✓</button>
               </>
             ) : (
               <>
@@ -611,8 +627,8 @@ function Feed({ built, vocabById, onRestart }) {
               </div>
               <div className="imm-lemma greek">{head(v)}</div>
               <div className="imm-mic-wrap">
-                <button className="imm-mic" disabled aria-label="Speak" title="Available later">🎤</button>
-                <span className="imm-soon" title="Available later">{SOON}</span>
+                <button className="imm-mic" disabled aria-label="Speak" title={`Speak — ${LATER}`}>🎤</button>
+                <span className="imm-soon" title="Coming soon: speaking practice is not built yet">{SOON}</span>
               </div>
               {next}
             </>
@@ -643,7 +659,7 @@ function Feed({ built, vocabById, onRestart }) {
           </>
         )}
 
-        {idx === 0 && <div className="imm-hint" aria-hidden="true">‹ ✗ &nbsp;·&nbsp; ↑ &nbsp;·&nbsp; ✓ ›</div>}
+        {idx === 0 && <div className="imm-hint" title="Swipe left: show it again later · Swipe up: next · Swipe right: got it · Swipe down: back">‹ ✗ &nbsp;·&nbsp; ↑ &nbsp;·&nbsp; ✓ ›</div>}
       </div>
     </div>
   )

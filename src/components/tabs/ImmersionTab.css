@@ -77,11 +77,11 @@
 .imm-opt--text { aspect-ratio: auto; padding: 14px 10px; font-size: 1.7rem; color: var(--deep-blue); background: #fff; border: 2px solid var(--border); }
 .imm-opt--text.imm-opt--right { border-color: var(--green); background: var(--green-light); }
 .imm-opt--text.imm-opt--wrong { border-color: var(--red); background: var(--red-light); }
-.imm-hint { margin-top: -6px; font-size: 0.85rem; letter-spacing: 0.05em; color: var(--grey); opacity: 0.7; pointer-events: none; }
+.imm-hint { margin-top: -6px; font-size: 0.85rem; letter-spacing: 0.05em; color: var(--grey); opacity: 0.7; cursor: help; }
 .imm-score { font-size: 1.6rem; color: var(--deep-blue); font-variant-numeric: tabular-nums; }
 
 /* Titles */
-.imm-title { align-self: stretch; display: flex; align-items: center; justify-content: center; gap: 8px; margin: -8px 0 -2px; font-size: 0.82rem; letter-spacing: 0.08em; color: var(--gold); font-weight: 600; }
+.imm-title { cursor: help; align-self: stretch; display: flex; align-items: center; justify-content: center; gap: 8px; margin: -8px 0 -2px; font-size: 0.82rem; letter-spacing: 0.08em; color: var(--gold); font-weight: 600; }
 .imm-title-icon { font-size: 1rem; filter: saturate(0.8); }
 
 /* Audio + speaking placeholders (designed, not built yet) */
@@ -170,3 +170,16 @@
   .imm-next { width: 60px; height: 60px; font-size: 2.1rem; }
   .imm-mic { width: 88px; height: 88px; font-size: 2.2rem; }
 }
+
+/* Back button: top-left of the card */
+.imm-back {
+  position: absolute; top: 12px; left: 14px; z-index: 2;
+  width: 40px; height: 40px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  background: #fff; border: 1px solid var(--border); color: var(--deep-blue);
+  font-size: 1.7rem; line-height: 1; padding: 0 0 3px; cursor: pointer;
+  transition: background 0.15s, transform 0.15s, opacity 0.15s;
+}
+.imm-back:hover:not(:disabled) { background: var(--gold-light); transform: translateX(-2px); }
+.imm-back:disabled { opacity: 0.3; cursor: default; }
+.imm-card--end .imm-back { top: 14px; }
