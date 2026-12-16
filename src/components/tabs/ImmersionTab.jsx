@@ -478,7 +478,7 @@ function Feed({ built, vocabById, onRestart }) {
       </div>
 
       <div
-        className={`imm-card ${hint ? `imm-card--${hint}` : ''}`}
+        className={`imm-card imm-card--${card.type} ${hint ? `imm-card--${hint}` : ''}`}
         key={card.id}
         style={tilt}
         onPointerDown={onDown}

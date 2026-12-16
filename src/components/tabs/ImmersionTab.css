@@ -113,3 +113,60 @@
 .imm-tile { width: 30%; min-width: 120px; flex: 0 0 auto; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; background: #fff; display: flex; flex-direction: column; }
 .imm-tile img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; display: block; }
 .imm-tile span { padding: 6px 4px; font-size: 1.1rem; color: var(--deep-blue); }
+
+/* ── Desktop: an immersive, screen-filling card ───────────────────────────
+   The card takes ~80% of the screen width and all the height left under the header,
+   tab bar and part switcher (--avail). Each card type spends what is left after its
+   fixed parts (title, text, buttons) on the pictures, so a whole 16:9 scene and the
+   › button always fit, and pictures grow on taller screens. */
+@media (min-width: 900px) and (min-height: 560px) {
+  .imm { --avail: calc(100dvh - 232px); max-width: min(80vw, 1500px); padding-bottom: 10px; gap: 12px; }
+  .imm-card {
+    min-height: var(--avail);
+    padding: 22px 56px 20px;
+    gap: clamp(8px, 1.8vh, 20px);
+    border-radius: 26px;
+  }
+  .imm-title { font-size: 0.95rem; margin: 0; }
+
+  /* pictures: height is the budget, width follows the 16:9 shape */
+  .imm-image-wrap {
+    height: var(--h, 200px); width: calc(var(--h, 200px) * 16 / 9); max-width: 100%;
+    aspect-ratio: 16 / 9; border-radius: 18px;
+  }
+  .imm-card--meet  .imm-image-wrap { --h: clamp(100px, calc(var(--avail) - 395px - max(0px, (100dvh - 900px) * 0.22)), 600px); }
+  .imm-card--speak .imm-image-wrap { --h: clamp(110px, calc(var(--avail) - 395px), 420px); }
+  .imm-card--pick  .imm-image-wrap { --h: clamp(100px, calc(var(--avail) - 385px), 380px); }
+  .imm-card--fill  .imm-image-wrap { --h: clamp(100px, calc(var(--avail) - 395px), 340px); }
+  .imm-card--type  .imm-image-wrap { --h: clamp(60px, calc(var(--avail) - 470px), 300px); }
+
+  /* four-picture grid: two rows share what is left */
+  .imm-options { --tile-h: clamp(90px, calc((var(--avail) - 250px) / 2), 380px); gap: 14px; justify-content: center;
+    grid-template-columns: repeat(2, calc(var(--tile-h) * 16 / 9)); }
+  .imm-opt { width: calc(var(--tile-h) * 16 / 9); height: var(--tile-h); aspect-ratio: auto; border-radius: 18px; }
+  .imm-options--words { grid-template-columns: repeat(2, minmax(0, 340px)); }
+  .imm-options--fill { grid-template-columns: repeat(3, minmax(0, 260px)); }
+  .imm-opt--text { width: auto; height: auto; min-height: 64px; font-size: 2rem; }
+
+  /* type */
+  .imm-input { max-width: 460px; font-size: 2.1rem; padding: 8px 12px; }
+  .imm-card .greek-kb { max-width: 620px; }
+
+  /* text */
+  .imm-lemma { font-size: clamp(2.1rem, 4.4vh, 3.6rem); line-height: 1.1; }
+  .imm-lemma--prompt { font-size: clamp(2.4rem, 5.6vh, 4.2rem); }
+  .imm-sentence { font-size: clamp(1.5rem, 3.4vh, 2.5rem); line-height: 1.6; max-width: 900px; }
+  .imm-peek-img { width: 240px; height: 135px; border-radius: 14px; }
+  .imm-peek-word { font-size: 2rem; }
+  .imm-peek { min-height: clamp(110px, 18vh, 150px); }
+
+  /* recap + award */
+  .imm-recap { gap: 16px; max-width: 1000px; }
+  .imm-tile { width: clamp(150px, calc(((var(--avail) - 250px) / 2 - 50px) * 16 / 9), 300px); min-width: 0; }
+  .imm-tile span { font-size: 1.5rem; padding: 8px 6px; }
+  .imm-award-icon { font-size: 3.4rem; }
+  .imm-award-n { font-size: 6rem; }
+  .imm-award { padding: 28px 80px; }
+  .imm-next { width: 60px; height: 60px; font-size: 2.1rem; }
+  .imm-mic { width: 88px; height: 88px; font-size: 2.2rem; }
+}

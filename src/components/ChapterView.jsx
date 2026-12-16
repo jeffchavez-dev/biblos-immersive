@@ -100,7 +100,7 @@ export default function ChapterView({ unitId, chapterId, activePart, onPartChang
         <button className="study-nav-btn" onClick={onForward} disabled={!canForward} aria-label="Go forward" title="Go forward (Alt+→)">›</button>
       </div>
 
-      <div className="tab-content">
+      <div className={`tab-content ${activeTab === 'immersion' ? 'tab-content--wide' : ''}`}>
         {loading ? (
           <div className="loading">{ui('loading')}</div>
         ) : (

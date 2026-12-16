@@ -155,6 +155,12 @@
   width: 100%;
 }
 
+.tab-content--wide {
+  max-width: none;
+  padding-top: 14px;
+  padding-bottom: 0;
+}
+
 .loading {
   display: flex;
   align-items: center;
