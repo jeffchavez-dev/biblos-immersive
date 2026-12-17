@@ -1,6 +1,8 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import GreekKeyboard from '../GreekKeyboard.jsx'
 import './ImmersionTab.css'
+import { MatchPairs, Memory, MatchHalves, WordSearch } from './ImmersionGames.jsx'
+import { matchCard, memoryCard, halvesCard, searchCard } from './immersionGames.js'
 
 // Greek-only immersion feed (Loquelo/Rosetta-style). No English is rendered in the
 // lesson itself: words are taught with pictures and in-sentence context.
@@ -22,7 +24,8 @@ const imgSrc = v => `/vocab-images/${v.image}`
 const head = v => v.greek.split(',')[0].trim()
 const bare = t => t.replace(/[.,·;«»]/g, '')
 
-const ANSWERABLE = new Set(['pick', 'type', 'fill'])
+const GAMES = { match: MatchPairs, memory: Memory, halves: MatchHalves, search: WordSearch }
+const ANSWERABLE = new Set(['pick', 'type', 'fill', ...Object.keys(GAMES)])
 
 // Card titles: Greek imperatives (+ an icon). Authored here, flagged for review.
 const TITLES = {
@@ -32,6 +35,11 @@ const TITLES = {
   type:   { icon: '✏️', text: 'Γράψον' },
   fill:   { icon: '🧩', text: 'Πλήρωσον' },
   speak:  { icon: '🎤', text: 'Λέγε' },
+  // Game names stay in English for now.
+  match:  { icon: '🔗', text: 'Match the pairs', english: true },
+  memory: { icon: '🧠', text: 'Memory', english: true },
+  halves: { icon: '✂️', text: 'Match the halves', english: true },
+  search: { icon: '🔎', text: 'Find the words', english: true },
   award:  { icon: '🏆', text: 'Εὖγε' },
   recap:  { icon: '🗣️', text: 'Δύνασαι λέγειν' },
 }
@@ -120,6 +128,8 @@ function buildDeck(sentences, vocabById, deckCfg) {
   let kindFlip = 0
   let partStart = 0
   let readsInPart = 0
+  let partIndex = 0
+  const seen = [] // sentences read so far, for the halves game
   const id = () => `c${n++}`
 
   // For each taught word, the simplest sentence that contains it (fewest pictured words,
@@ -165,6 +175,10 @@ function buildDeck(sentences, vocabById, deckCfg) {
     for (const vid of shuffle(words.filter(v => sentenceFor[v])).slice(0, 2)) {
       deck.push({ id: id(), type: 'fill', vid, sentence: sentenceFor[vid], pool: [...base, ...known] })
     }
+    const games = partIndex++ % 2 === 0
+      ? [matchCard(words, shuffle), memoryCard(words, shuffle)]
+      : [halvesCard(seen, words, shuffle) || matchCard(words, shuffle), searchCard(words, vocabById, shuffle) || memoryCard(words, shuffle)]
+    games.forEach((game, i) => deck.push({ id: `g${n++}-${i}`, ...game }))
     deck.push({ id: id(), type: 'speak', vid: words[words.length - 1] })
     deck.push({ id: id(), type: 'award', n: readsInPart })
     deck.push({ id: id(), type: 'recap', vids: [...words] })
@@ -189,6 +203,7 @@ function buildDeck(sentences, vocabById, deckCfg) {
       untested.push(vid)
     }
     deck.push({ id: id(), type: 'read', sentence: s })
+    seen.push(s)
     readsInPart++
     sinceCheck++
     if (known.length >= 4 && (untested.length >= 2 || sinceCheck >= 3)) {
@@ -249,7 +264,7 @@ function Title({ type }) {
   return (
     <div className="imm-title" title={TITLE_HELP[type]}>
       <span className="imm-title-icon">{t.icon}</span>
-      <span className="greek">{t.text}</span>
+      <span className={t.english ? undefined : 'greek'}>{t.text}</span>
     </div>
   )
 }
@@ -370,7 +385,7 @@ function Feed({ built, vocabById, onRestart }) {
   const locked = !!card && ANSWERABLE.has(card.type) && result == null
   const rate = dir => {
     if (!card || locked) return
-    if (dir === 'hard' && result !== 'wrong' && !saved.current[`${card.id}~h`]) {
+    if (dir === 'hard' && result !== 'wrong' && !GAMES[card.type] && !saved.current[`${card.id}~h`]) {
       saved.current[`${card.id}~h`] = true
       requeueAt(4, 'h')
     }
@@ -644,6 +659,16 @@ function Feed({ built, vocabById, onRestart }) {
             {next}
           </>
         )}
+
+        {GAMES[card.type] && (() => {
+          const Game = GAMES[card.type]
+          return (
+            <>
+              <Game card={card} vocabById={vocabById} solved={result != null} onSolved={() => setResult('right')} />
+              {result != null ? next : <button className="imm-skip" onClick={advance} title="Leave this game and go on">Skip</button>}
+            </>
+          )
+        })()}
 
         {card.type === 'recap' && (
           <>
